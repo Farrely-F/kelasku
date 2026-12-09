@@ -1,3 +1,4 @@
+import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { withBusyRetry } from "./retry";
@@ -12,3 +13,6 @@ if (!process.env.TURSO_DATABASE_URL) client.execute("pragma journal_mode=wal").c
 
 export const db = drizzle(client, { schema });
 export type DB = typeof db;
+
+/** Tipe umum untuk seeder (libSQL maupun D1 lewat REST). */
+export type SeedDb = BaseSQLiteDatabase<"async", unknown, typeof schema>;

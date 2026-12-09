@@ -11,6 +11,8 @@
     "test": "vitest run",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx src/db/seed.ts",
+    "db:seed:turso": "./scripts/seed-turso.sh",
+    "db:seed:d1": "./scripts/seed-d1.sh",
     "db:sync-rbac": "tsx src/db/sync-rbac.ts"
   },
   "dependencies": {

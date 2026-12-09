@@ -69,6 +69,15 @@ Lihat [`.env.example`](.env.example): database (`TURSO_DATABASE_URL`, `TURSO_AUT
 | `npm run db:push` / `db:seed` | Skema & data demo |
 | `npm run db:sync-rbac` | Tambah izin baru ke DB yang sudah ada |
 
+### Seed ke Turso (deploy)
+
+```bash
+TURSO_DATABASE_URL=libsql://<db>.turso.io TURSO_AUTH_TOKEN=<token> \
+SEED_PASSWORD='<password-kuat>' ./scripts/seed-turso.sh   # --yes, --no-push, --env-file <berkas>
+```
+
+Menyelaraskan skema lalu seed; hanya berjalan bila DB masih kosong. `SEED_PASSWORD` wajib (min. 8 karakter).
+
 > Hati-hati: `drizzle-kit push` dapat membuat ulang tabel saat kolom berubah. Backup `local.db` dulu.
 
 ### Cron
