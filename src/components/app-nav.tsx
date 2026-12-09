@@ -12,7 +12,8 @@ const active = (path: string, href: string) => (href === "/" ? path === "/" : pa
 
 export function AppNav({ items, canScan, unread }: { items: NavItem[]; canScan: boolean; unread: Promise<number> }) {
   const path = usePathname();
-  const dock = items.filter((i) => i.dock).slice(0, 5);
+  // Dengan tombol scan di tengah: maksimal 4 item (2 kiri + 2 kanan) agar simetris; kolom grid sama lebar.
+  const dock = items.filter((i) => i.dock).slice(0, canScan ? 4 : 5);
   const mid = Math.floor(dock.length / 2);
   return (
     <>
@@ -33,7 +34,7 @@ export function AppNav({ items, canScan, unread }: { items: NavItem[]; canScan: 
       </aside>
 
       {/* Mobile: dock melayang */}
-      <nav aria-label="Navigasi utama" className="fixed inset-x-3 bottom-3 z-40 flex items-center justify-around rounded-full bg-night px-2 py-2 text-white shadow-[0_8px_24px_rgb(19_26_69/.35)] md:hidden">
+      <nav aria-label="Navigasi utama" style={{ gridTemplateColumns: `repeat(${dock.length + (canScan ? 1 : 0)}, minmax(0, 1fr))` }} className="fixed inset-x-3 bottom-3 z-40 grid items-center justify-items-center rounded-full bg-night px-2 py-2 text-white shadow-[0_8px_24px_rgb(19_26_69/.35)] md:hidden">
         {dock.map((i, idx) => {
           const Icon = ICONS[i.icon as keyof typeof ICONS];
           return (
@@ -41,7 +42,7 @@ export function AppNav({ items, canScan, unread }: { items: NavItem[]; canScan: 
               {canScan && idx === mid && (
                 <Link href="/scan" data-tour="scan" aria-label="Pindai QR" className="-mt-7 grid size-14 place-items-center rounded-full border-4 border-background bg-rose text-night shadow-md transition-transform active:scale-90"><ScanLine className="size-6" /></Link>
               )}
-              <Link href={i.href} data-tour={i.href} aria-label={i.label} className={cn("flex flex-col items-center gap-0.5 rounded-full px-3 py-1.5 text-[10px] font-semibold transition-colors", active(path, i.href) ? "bg-sun text-night" : "text-white/80")}>
+              <Link href={i.href} data-tour={i.href} aria-label={i.label} className={cn("flex min-w-14 flex-col items-center gap-0.5 rounded-full px-2.5 py-1.5 text-[10px] font-semibold transition-colors", active(path, i.href) ? "bg-sun text-night" : "text-white/80")}>
                 <Icon className="size-5" />{i.label}
               </Link>
             </span>
