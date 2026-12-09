@@ -8,13 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/date-picker";
 import { CheckField, SelectField } from "@/components/form-fields";
+import { getClassrooms } from "@/lib/ref-data";
 
 export const metadata = { title: "Panel guru" };
 
 export default async function Guru() {
   const u = await requirePermission("assignment.manage");
   const [classes, list] = await Promise.all([
-    db.select().from(classrooms).where(eq(classrooms.schoolId, u.schoolId)).orderBy(asc(classrooms.name)),
+    getClassrooms(u.schoolId),
     db.select({ a: assignments, cls: classrooms.name }).from(assignments).innerJoin(classrooms, eq(classrooms.id, assignments.classroomId)).where(eq(assignments.teacherId, u.id)).orderBy(desc(assignments.dueAt)).limit(8),
   ]);
   const students = await db.select({ id: users.id, name: users.name, classroomId: users.classroomId }).from(users).where(and(eq(users.active, true), eq(users.schoolId, u.schoolId))).orderBy(asc(users.name));

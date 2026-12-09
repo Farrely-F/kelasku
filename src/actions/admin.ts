@@ -8,6 +8,7 @@ import { accounts, classrooms, holidays, permissions, rolePermissions, itemTypes
 import { requirePermission } from "@/lib/session";
 import { makeUsername, shortCode, tempPassword } from "@/lib/ids";
 import { audit } from "@/lib/audit";
+import { bustRef } from "@/lib/ref-data";
 
 export type Cred = { name: string; username: string; password: string; kelas?: string };
 export type ImportState = { creds?: Cred[]; errors?: string[] } | undefined;
@@ -137,6 +138,7 @@ export async function addMasterAction(kind: string, fd: FormData): Promise<void>
     if (mode === "unit") { const c = Math.max(1, n(fd, "stock", 1)); await db.insert(itemUnits).values(Array.from({ length: c }, (_, i) => ({ itemTypeId: t.id, label: `${t.name.slice(0, 3).toUpperCase()}-${String(i + 1).padStart(2, "0")}` }))); }
   }
   revalidatePath("/admin/master");
+  bustRef(sid);
 }
 
 export async function restockAction(kind: "alat" | "barang", id: string, fd: FormData): Promise<void> {
@@ -255,10 +257,74 @@ export async function setHomeroomAction(fd: FormData): Promise<void> {
   if (userId && !(await db.select({ id: users.id }).from(users).where(and(eq(users.id, userId), eq(users.schoolId, u.schoolId)))).length) return;
   await db.update(classrooms).set({ homeroomTeacherId: userId || null }).where(and(eq(classrooms.id, classroomId), eq(classrooms.schoolId, u.schoolId)));
   await audit(db, { schoolId: u.schoolId, actorId: u.id, action: "classroom.homeroom.set", targetId: classroomId, meta: { userId } });
-  revalidatePath("/admin/master");
+  revalidatePath("/admin/master"); bustRef(u.schoolId);
 }
 
 /** Ubah data satu pengguna (nama, NIS/NIP, kelas, aktif, peran). Anti-eskalasi + tidak boleh mengunci diri sendiri. */
+export async function createUserAction(fd: FormData): Promise<{ error?: string; notice?: string }> {
+  const admin = await requirePermission("user.manage");
+  const name = norm(fd.get("name"));
+  if (!name) return { error: "Nama wajib diisi." };
+  const slugs = fd.getAll("role").map(String);
+  if (!slugs.length) return { error: "Pilih minimal satu peran." };
+  const rl = await db.select().from(roles).where(inArray(roles.slug, slugs));
+  if (rl.length !== new Set(slugs).size) return { error: "Peran tidak valid." };
+  if (!(await canAssignRoles(admin, rl.map((r) => r.id)))) return { error: "Kamu tidak boleh menetapkan peran dengan izin lebih besar dari izinmu." };
+  const cid = norm(fd.get("classroomId"));
+  const classroomId = cid && cid !== "none" ? cid : null;
+  if (classroomId && !(await db.select({ id: classrooms.id }).from(classrooms).where(and(eq(classrooms.id, classroomId), eq(classrooms.schoolId, admin.schoolId)))).length) return { error: "Kelas tidak valid." };
+  const taken = new Set((await db.select({ u: users.username }).from(users)).map((t) => t.u!).filter(Boolean));
+  let username = norm(fd.get("username")).toLowerCase();
+  if (username) {
+    if (!/^[a-z0-9._]{3,30}$/.test(username)) return { error: "Username 3–30 karakter: huruf kecil, angka, titik, garis bawah." };
+    if (taken.has(username)) return { error: "Username sudah dipakai." };
+  } else username = makeUsername(name, taken);
+  const given = String(fd.get("password") ?? "");
+  if (given && given.length < 8) return { error: "Password minimal 8 karakter." };
+  const password = given || tempPassword(), id = crypto.randomUUID();
+  await db.transaction(async (tx) => {
+    await tx.insert(users).values({ id, schoolId: admin.schoolId, name, email: `${username}@kelasku.local`, username, displayUsername: username, nis: norm(fd.get("nis")) || null, nip: norm(fd.get("nip")) || null, classroomId, mustChangePassword: true });
+    await tx.insert(accounts).values({ userId: id, accountId: id, providerId: "credential", password: await hashPassword(password) });
+    await tx.insert(userRoles).values(rl.map((r) => ({ userId: id, roleId: r.id })));
+    await audit(tx, { schoolId: admin.schoolId, actorId: admin.id, action: "user.create", targetType: "user", targetId: id, meta: { username, roles: slugs } });
+  });
+  revalidatePath("/admin/pengguna");
+  return { notice: given ? `Akun ${username} dibuat.` : `Akun dibuat — username: ${username} · password sementara: ${password} (catat sekarang)` };
+}
+
+type BulkRes = { error?: string; notice?: string };
+
+/** Aktifkan/nonaktifkan banyak akun. Lewati diri sendiri dan akun berizin lebih besar. */
+export async function bulkSetActiveAction(active: boolean, ids: string[]): Promise<BulkRes> {
+  const admin = await requirePermission("user.manage");
+  const list = [...new Set(ids.map(String))].slice(0, 500);
+  const found = list.length ? await db.select({ id: users.id }).from(users).where(and(inArray(users.id, list), eq(users.schoolId, admin.schoolId))) : [];
+  const done: string[] = []; let skipped = 0;
+  for (const { id } of found) {
+    if ((!active && id === admin.id) || !(await canManageTarget(admin, id))) { skipped++; continue; }
+    done.push(id);
+  }
+  if (done.length) {
+    await db.update(users).set({ active }).where(inArray(users.id, done));
+    await audit(db, { schoolId: admin.schoolId, actorId: admin.id, action: active ? "user.bulk_activate" : "user.bulk_deactivate", meta: { ids: done } });
+    revalidatePath("/admin/pengguna");
+  }
+  return { notice: done.length ? `${done.length} akun ${active ? "diaktifkan" : "dinonaktifkan"}.` : undefined, error: skipped ? `${skipped} dilewati (akun sendiri / izin lebih besar).` : undefined };
+}
+
+/** Pindahkan banyak pengguna ke satu kelas ("none" = tanpa kelas). */
+export async function bulkSetClassAction(ids: string[], classroomId?: string): Promise<BulkRes> {
+  const admin = await requirePermission("user.manage");
+  const cid = classroomId && classroomId !== "none" ? classroomId : null;
+  if (cid && !(await db.select({ id: classrooms.id }).from(classrooms).where(and(eq(classrooms.id, cid), eq(classrooms.schoolId, admin.schoolId)))).length) return { error: "Kelas tidak valid." };
+  const list = [...new Set(ids.map(String))].slice(0, 500);
+  if (!list.length) return { error: "Tidak ada pengguna dipilih." };
+  await db.update(users).set({ classroomId: cid }).where(and(inArray(users.id, list), eq(users.schoolId, admin.schoolId)));
+  await audit(db, { schoolId: admin.schoolId, actorId: admin.id, action: "user.bulk_set_class", meta: { classroomId: cid, ids: list } });
+  revalidatePath("/admin/pengguna");
+  return { notice: `${list.length} pengguna dipindahkan.` };
+}
+
 export async function updateUserAction(userId: string, fd: FormData): Promise<{ error?: string }> {
   const admin = await requirePermission("user.manage");
   const [target] = await db.select().from(users).where(and(eq(users.id, userId), eq(users.schoolId, admin.schoolId)));

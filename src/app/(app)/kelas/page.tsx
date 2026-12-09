@@ -1,15 +1,16 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { classrooms, users } from "@/db/schema";
+import { users } from "@/db/schema";
 import { can, requireUser } from "@/lib/session";
 import { DataTable } from "@/components/data-table";
+import { getClassrooms } from "@/lib/ref-data";
 
 export const metadata = { title: "Kelas" };
 
 // Wali kelas: akses lihat data siswa kelas perwaliannya (permission ber-scope `class.view_students`).
 export default async function Kelas() {
   const u = await requireUser();
-  const all = await db.select().from(classrooms).orderBy(asc(classrooms.name));
+  const all = await getClassrooms(u.schoolId);
   const mine = [];
   for (const c of all) if (await can(u, "class.view_students", { classroomId: c.id })) mine.push(c);
   if (!mine.length) return <p className="rounded-xl border-2 border-dashed p-4 text-sm text-muted-foreground">Kamu belum menjadi wali kelas.</p>;

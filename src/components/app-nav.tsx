@@ -3,13 +3,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, ClipboardList, Gift, Home, Package, Pencil, ScanLine, Settings, SlidersHorizontal, Target, Trophy, User, Users, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { UnreadPill } from "@/components/unread-pill";
 import type { NavItem } from "@/lib/nav";
 
 const ICONS = { home: Home, wrench: Wrench, package: Package, target: Target, gift: Gift, trophy: Trophy, clipboard: ClipboardList, pencil: Pencil, settings: Settings, user: User, users: Users, bell: Bell };
 
 const active = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
-export function AppNav({ items, canScan, unread }: { items: NavItem[]; canScan: boolean; unread: number }) {
+export function AppNav({ items, canScan, unread }: { items: NavItem[]; canScan: boolean; unread: Promise<number> }) {
   const path = usePathname();
   const dock = items.filter((i) => i.dock).slice(0, 5);
   const mid = Math.floor(dock.length / 2);
@@ -28,7 +29,7 @@ export function AppNav({ items, canScan, unread }: { items: NavItem[]; canScan: 
         })}
         {canScan && <Link href="/scan" data-tour="scan" className="mt-2 flex items-center gap-3 rounded-xl bg-rose px-3 py-2.5 text-sm font-bold text-night"><ScanLine className="size-4" />Pindai QR</Link>}
         <Link href="/pengaturan" data-tour="/pengaturan" className={cn("mt-auto flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-sidebar-accent", active(path, "/pengaturan") && "bg-sun text-night hover:bg-sun")}><SlidersHorizontal className="size-4" />Pengaturan</Link>
-        <Link href="/notifikasi" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-sidebar-accent"><Bell className="size-4" />Notifikasi{unread > 0 && <span className="ml-auto rounded-full bg-rose px-2 text-xs text-night">{unread}</span>}</Link>
+        <Link href="/notifikasi" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-sidebar-accent"><Bell className="size-4" />Notifikasi<UnreadPill p={unread} className="ml-auto rounded-full bg-rose px-2 text-xs text-night" /></Link>
       </aside>
 
       {/* Mobile: dock melayang */}

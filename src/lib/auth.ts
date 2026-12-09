@@ -17,6 +17,8 @@ export const auth = betterAuth({
       usernameChanged: { type: "boolean", required: false, input: false },
     },
   },
+  // Cache sesi di cookie bertanda tangan: getSession tidak query DB tiap request (latensi Turso).
+  session: { cookieCache: { enabled: true, maxAge: 60 } },
   rateLimit: { enabled: true, window: 300, max: 100, customRules: { "/sign-in/username": { window: 300, max: 5 } } },
   plugins: [username({ minUsernameLength: 3 }), nextCookies()],
 });

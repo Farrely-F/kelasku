@@ -1,10 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { eq, and, count, inArray } from "drizzle-orm";
+import { eq, and, count, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { locationManagers, badges, classrooms, itemTypes, loans, locations, pointRules, qrCodes, redemptions, reportCategories, reports, storeItems, users, itemUnits } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { audit } from "@/lib/audit";
+import { bustRef } from "@/lib/ref-data";
 
 type Res = { error?: string };
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -33,7 +34,7 @@ export async function updateMasterAction(kind: string, id: string, fd: FormData)
   else if (kind === "aturan") await db.update(pointRules).set({ label: s(fd, "label"), balance: n(fd, "balance"), xp: n(fd, "xp"), maxTotal: fd.get("maxTotal") === "" || fd.get("maxTotal") === null ? null : n(fd, "maxTotal") }).where(eq(pointRules.code, id));
   else return { error: "Jenis data tidak dikenal." };
   await audit(db, { schoolId: sid, actorId: u.id, action: `master.update.${kind}`, targetId: id, meta: { name: name || s(fd, "label") } });
-  revalidatePath("/admin/master");
+  revalidatePath("/admin/master"); bustRef(u.schoolId);
   return {};
 }
 
@@ -44,7 +45,7 @@ export async function addBadgeAction(fd: FormData): Promise<Res> {
   const slug = `${slugify(name)}-${Math.random().toString(36).slice(2, 6)}`;
   await db.insert(badges).values({ slug, name, description: s(fd, "description"), metric: s(fd, "metric") || "xp", threshold: Math.max(1, n(fd, "threshold", 1)) });
   await audit(db, { schoolId: u.schoolId, actorId: u.id, action: "master.add.badge", meta: { name } });
-  revalidatePath("/admin/master");
+  revalidatePath("/admin/master"); bustRef(u.schoolId);
   return {};
 }
 
@@ -66,8 +67,36 @@ export async function deleteMasterAction(kind: string, id: string): Promise<Res>
   else if (kind === "alat") await db.delete(storeItems).where(and(eq(storeItems.id, id), eq(storeItems.schoolId, u.schoolId)));
   else if (kind === "badge") await db.delete(badges).where(eq(badges.id, id));
   await audit(db, { schoolId: u.schoolId, actorId: u.id, action: `master.delete.${kind}`, targetId: id });
-  revalidatePath("/admin/master");
+  revalidatePath("/admin/master"); bustRef(u.schoolId);
   return {};
+}
+
+type Bulk = { error?: string; notice?: string };
+const ids200 = (ids: string[]) => [...new Set(ids.map(String))].slice(0, 200);
+
+/** Hapus banyak data; yang masih dipakai dilewati dan dilaporkan alasannya. */
+export async function bulkDeleteMasterAction(kind: string, ids: string[]): Promise<Bulk> {
+  await requirePermission(perm(kind));
+  let ok = 0; const why = new Map<string, number>();
+  for (const id of ids200(ids)) {
+    const r = await deleteMasterAction(kind, id);
+    if (r.error) why.set(r.error, (why.get(r.error) ?? 0) + 1); else ok++;
+  }
+  const failed = [...why.values()].reduce((a, b) => a + b, 0);
+  return { notice: ok ? `${ok} data dihapus.` : undefined, error: failed ? `${failed} gagal: ${[...why].map(([m, n]) => `${m} (${n})`).join("; ")}` : undefined };
+}
+
+/** Tambah stok banyak barang sekaligus (barang mode jumlah / alat tulis). */
+export async function bulkRestockAction(kind: "barang" | "alat", ids: string[], param?: string): Promise<Bulk> {
+  const u = await requirePermission(perm(kind));
+  const add = Math.floor(Number(param));
+  if (!Number.isFinite(add) || add < 1 || add > 100000) return { error: "Jumlah harus 1–100000." };
+  const list = ids200(ids);
+  if (kind === "alat") await db.update(storeItems).set({ stock: sql`${storeItems.stock} + ${add}` }).where(and(inArray(storeItems.id, list), eq(storeItems.schoolId, u.schoolId)));
+  else await db.update(itemTypes).set({ stock: sql`${itemTypes.stock} + ${add}` }).where(and(inArray(itemTypes.id, list), eq(itemTypes.schoolId, u.schoolId), eq(itemTypes.mode, "bulk")));
+  await audit(db, { schoolId: u.schoolId, actorId: u.id, action: `stock.add.${kind}`, meta: { add, ids: list } });
+  revalidatePath("/admin/master"); bustRef(u.schoolId);
+  return { notice: `Stok +${add} untuk ${list.length} data${kind === "barang" ? " (barang per-unit dilewati)" : ""}.` };
 }
 
 export async function addManagerAction(locationId: string, fd: FormData): Promise<Res> {
@@ -79,7 +108,7 @@ export async function addManagerAction(locationId: string, fd: FormData): Promis
   if (!l || !p) return { error: "Data tidak valid." };
   await db.insert(locationManagers).values({ locationId, userId }).onConflictDoNothing();
   await audit(db, { schoolId: u.schoolId, actorId: u.id, action: "location.manager.add", targetId: locationId, meta: { userId } });
-  revalidatePath("/admin/master");
+  revalidatePath("/admin/master"); bustRef(u.schoolId);
   return {};
 }
 
@@ -94,6 +123,6 @@ export async function setClassStudentsAction(classroomId: string, fd: FormData):
     if (ids.length) await tx.update(users).set({ classroomId }).where(and(inArray(users.id, ids), eq(users.schoolId, u.schoolId)));
     await audit(tx, { schoolId: u.schoolId, actorId: u.id, action: "classroom.set_students", targetId: classroomId, meta: { count: ids.length } });
   });
-  revalidatePath("/admin/master"); revalidatePath("/admin/pengguna");
+  revalidatePath("/admin/master"); bustRef(u.schoolId); revalidatePath("/admin/pengguna");
   return {};
 }

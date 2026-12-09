@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { badges, classrooms, pointLedger, userBadges } from "@/db/schema";
+import { classrooms, pointLedger, userBadges } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { metricsFor } from "@/lib/badges";
 import { Button } from "@/components/ui/button";
 import { PushToggle } from "@/components/push-toggle";
 import { BadgeGrid } from "@/components/badge-grid";
+import { getBadges } from "@/lib/ref-data";
 
 export const metadata = { title: "Profil" };
 
@@ -14,7 +15,7 @@ export default async function Profil() {
   const u = await requireUser();
   const [ledger, all, have, m, cls] = await Promise.all([
     db.select().from(pointLedger).where(eq(pointLedger.userId, u.id)).orderBy(desc(pointLedger.createdAt)).limit(15),
-    db.select().from(badges), db.select({ id: userBadges.badgeId }).from(userBadges).where(eq(userBadges.userId, u.id)),
+    getBadges(), db.select({ id: userBadges.badgeId }).from(userBadges).where(eq(userBadges.userId, u.id)),
     metricsFor(db, u.id), u.classroomId ? db.select().from(classrooms).where(eq(classrooms.id, u.classroomId)) : Promise.resolve([]),
   ]);
   const owned = new Set(have.map((h) => h.id));

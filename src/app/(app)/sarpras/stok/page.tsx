@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { itemTypes, itemUnits, storeItems } from "@/db/schema";
 import { DataTable } from "@/components/data-table";
@@ -11,8 +11,8 @@ export default async function Stok() {
   const u = await requireUser();
   if (!hasPerm(u, "inventory.manage") && !hasPerm(u, "store.manage")) return <p>Tidak punya akses.</p>;
   const [types, store] = await Promise.all([
-    db.select({ t: itemTypes, free: sql<number>`(select count(*) from ${itemUnits} where ${itemUnits.itemTypeId} = ${itemTypes.id} and ${itemUnits.status} = 'tersedia')`, total: sql<number>`(select count(*) from ${itemUnits} where ${itemUnits.itemTypeId} = ${itemTypes.id})` }).from(itemTypes),
-    db.select().from(storeItems),
+    db.select({ t: itemTypes, free: sql<number>`(select count(*) from ${itemUnits} where ${itemUnits.itemTypeId} = ${itemTypes.id} and ${itemUnits.status} = 'tersedia')`, total: sql<number>`(select count(*) from ${itemUnits} where ${itemUnits.itemTypeId} = ${itemTypes.id})` }).from(itemTypes).where(eq(itemTypes.schoolId, u.schoolId)),
+    db.select().from(storeItems).where(eq(storeItems.schoolId, u.schoolId)),
   ]);
   const rows = [
     ...types.map(({ t, free, total }) => ({ id: t.id, name: t.name, group: "Inventaris", left: t.mode === "bulk" ? t.stock : free, note: t.mode === "unit" ? `dari ${total} unit` : "stok", low: t.lowStockAt })),

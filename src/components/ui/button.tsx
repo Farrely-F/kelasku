@@ -1,3 +1,6 @@
+"use client"
+import { useFormStatus } from "react-dom"
+import { Loader2 } from "lucide-react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
@@ -47,10 +50,14 @@ function Button({
   variant = "default",
   size = "default",
   nativeButton,
+  children,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   // Base UI menjadikan <button> bertipe "button"; samakan dengan HTML (default submit) agar tombol di <form action> bekerja.
   const type = nativeButton === false ? undefined : (props.type ?? "submit")
+  // Tombol submit di dalam <form action>: tampilkan spinner & kunci selama aksi server berjalan.
+  const { pending: formPending } = useFormStatus()
+  const pending = formPending && type === "submit"
   return (
     <ButtonPrimitive
       data-slot="button"
@@ -58,7 +65,12 @@ function Button({
       type={type}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+      disabled={props.disabled || pending}
+      aria-busy={pending || undefined}
+    >
+      {pending && <Loader2 className="animate-spin" aria-hidden />}
+      {children}
+    </ButtonPrimitive>
   )
 }
 

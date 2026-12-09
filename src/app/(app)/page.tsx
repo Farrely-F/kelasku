@@ -12,13 +12,14 @@ export default async function Home() {
   const first = u.name.split(" ")[0];
   const isStaff = hasPerm(u, "report.validate") || hasPerm(u, "assignment.manage") || hasPerm(u, "user.manage");
 
-  const myReports = await db.select({ id: reports.id, status: reports.status, loc: locations.name, createdAt: reports.createdAt })
+  const [myReports, myLoans] = await Promise.all([db.select({ id: reports.id, status: reports.status, loc: locations.name, createdAt: reports.createdAt })
     .from(reports).innerJoin(locations, eq(locations.id, reports.locationId))
     .where(and(eq(reports.reporterId, u.id), notInArray(reports.status, ["selesai", "ditolak", "digabung"])))
-    .orderBy(asc(reports.createdAt)).limit(3);
-  const myLoans = await db.select({ id: loans.id, status: loans.status, name: itemTypes.name, dueAt: loans.dueAt })
+    .orderBy(asc(reports.createdAt)).limit(3),
+    db.select({ id: loans.id, status: loans.status, name: itemTypes.name, dueAt: loans.dueAt })
     .from(loans).innerJoin(itemTypes, eq(itemTypes.id, loans.itemTypeId))
-    .where(and(eq(loans.userId, u.id), inArray(loans.status, ["dipinjam", "terlambat", "diajukan", "menunggu_cek"]))).limit(3);
+    .where(and(eq(loans.userId, u.id), inArray(loans.status, ["dipinjam", "terlambat", "diajukan", "menunggu_cek"]))).limit(3),
+  ]);
 
   return (
     <>

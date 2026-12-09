@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { permissions, rolePermissions, roles, userRoles } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { bustRef } from "@/lib/ref-data";
 import { ADMIN_LOCKED, SCOPABLE } from "@/lib/rbac";
 import { audit } from "@/lib/audit";
 import type { FormState } from "./auth";
@@ -20,6 +21,7 @@ export async function createRoleAction(_: FormState, fd: FormData): Promise<Form
   if (dupe) return { error: "Peran dengan nama itu sudah ada" };
   await db.insert(roles).values({ slug, name, isSystem: false });
   await audit(db, { schoolId: u.schoolId, actorId: u.id, action: "rbac.role.create", meta: { name } });
+  bustRef(u.schoolId);
   redirect(`/admin/rbac?role=${slug}`);
 }
 
@@ -47,6 +49,7 @@ export async function renameRoleAction(roleId: string, fd: FormData): Promise<vo
   if (name.length < 3) return;
   await db.update(roles).set({ name }).where(eq(roles.id, roleId));
   await audit(db, { schoolId: u.schoolId, actorId: u.id, action: "rbac.role.rename", targetId: roleId, meta: { name } });
+  bustRef(u.schoolId);
   revalidatePath("/admin/rbac");
 }
 
@@ -59,5 +62,6 @@ export async function deleteRoleAction(roleId: string): Promise<void> {
     await tx.delete(roles).where(eq(roles.id, roleId));
     await audit(tx, { schoolId: u.schoolId, actorId: u.id, action: "rbac.role.delete", targetId: roleId, meta: { name: role.name } });
   });
+  bustRef(u.schoolId);
   redirect("/admin/rbac");
 }

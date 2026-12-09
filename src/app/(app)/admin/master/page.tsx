@@ -1,15 +1,16 @@
 import { and, asc, eq } from "drizzle-orm";
-import { Award, BookOpenCheck, Boxes, Layers, MapPin, PencilRuler, Plus, Sparkles, Tag, UserCog, Users, X } from "lucide-react";
+import { Award, BookOpenCheck, Boxes, Layers, MapPin, PackagePlus, PencilRuler, Plus, Trash2, Sparkles, Tag, UserCog, Users, X } from "lucide-react";
 import { db } from "@/db";
-import { roles, userRoles, badges, classrooms, itemTypes, locationManagers, locations, pointRules, reportCategories, storeItems, users } from "@/db/schema";
+import { roles, userRoles, itemTypes, locationManagers, storeItems, users } from "@/db/schema";
 import { hasPerm, requireUser } from "@/lib/session";
 import { addMasterAction, removeManagerAction } from "@/actions/admin";
-import { addBadgeAction, addManagerAction, deleteMasterAction, setClassStudentsAction, updateMasterAction } from "@/actions/master";
+import { addBadgeAction, addManagerAction, bulkDeleteMasterAction, bulkRestockAction, deleteMasterAction, setClassStudentsAction, updateMasterAction } from "@/actions/master";
 import { ConfirmAction } from "@/components/confirm-action";
-import { DataTable, type Col, type Row } from "@/components/data-table";
+import { DataTable, type BulkAction, type Col, type Row } from "@/components/data-table";
 import { EntityDialog, type Field } from "@/components/entity-dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getBadges, getCategories, getClassrooms, getLocations, getPointRules } from "@/lib/ref-data";
 
 export const metadata = { title: "Master data" };
 
@@ -32,18 +33,21 @@ function RowActions({ kind, id, title, fields, noDelete }: { kind: string; id: s
 const AddBtn = ({ label, title, fields, action }: { label: string; title: string; fields: Field[]; action: (fd: FormData) => Promise<void | { error?: string }> }) =>
   <EntityDialog variant="sun" size="sm" trigger={<><Plus />{label}</>} title={title} fields={fields} action={action} submitLabel="Tambah" success="Ditambahkan" />;
 
-const T = ({ v, cols, rows, keys, add, filters }: { v: string; cols: Col[]; rows: Row[]; keys: string[]; add?: React.ReactNode; filters?: React.ComponentProps<typeof DataTable>["filters"] }) =>
-  <TabsContent value={v} className="pt-3"><DataTable columns={[...cols, ACTION]} rows={rows} searchKeys={keys} toolbar={add} filters={filters} defaultSort={{ key: cols[0].key, dir: "asc" }} /></TabsContent>;
+const delBulk = (kind: string): BulkAction[] => [{ label: "Hapus", icon: <Trash2 />, variant: "rose", title: "Hapus data terpilih?", description: "Data yang masih dipakai akan dilewati dan dilaporkan.", confirmLabel: "Hapus", action: bulkDeleteMasterAction.bind(null, kind) }];
+const restockBulk = (kind: "barang" | "alat"): BulkAction => ({ label: "Tambah stok", icon: <PackagePlus />, title: "Tambah stok", param: { type: "number", label: "Jumlah ditambahkan", min: 1 }, action: bulkRestockAction.bind(null, kind) });
+
+const T = ({ v, cols, rows, keys, add, filters, bulk }: { v: string; bulk?: BulkAction[]; cols: Col[]; rows: Row[]; keys: string[]; add?: React.ReactNode; filters?: React.ComponentProps<typeof DataTable>["filters"] }) =>
+  <TabsContent value={v} className="pt-3"><DataTable columns={[...cols, ACTION]} rows={rows} searchKeys={keys} toolbar={add} filters={filters} bulk={bulk} defaultSort={{ key: cols[0].key, dir: "asc" }} /></TabsContent>;
 
 export default async function Master() {
   const u = await requireUser();
   const [m, inv, st] = [hasPerm(u, "master.manage"), hasPerm(u, "inventory.manage"), hasPerm(u, "store.manage")];
   if (!m && !inv && !st) return <p>Tidak punya akses.</p>;
   const [cls, locs, cats, items, store, mgrs, people, bdg, rules, studs] = await Promise.all([
-    db.select().from(classrooms).where(eq(classrooms.schoolId, u.schoolId)).orderBy(asc(classrooms.grade), asc(classrooms.name)), db.select().from(locations).where(eq(locations.schoolId, u.schoolId)).orderBy(asc(locations.name)), db.select().from(reportCategories).where(eq(reportCategories.schoolId, u.schoolId)), db.select().from(itemTypes).where(eq(itemTypes.schoolId, u.schoolId)).orderBy(asc(itemTypes.name)), db.select().from(storeItems).where(eq(storeItems.schoolId, u.schoolId)).orderBy(asc(storeItems.name)),
+    getClassrooms(u.schoolId), getLocations(u.schoolId), getCategories(u.schoolId), db.select().from(itemTypes).where(eq(itemTypes.schoolId, u.schoolId)).orderBy(asc(itemTypes.name)), db.select().from(storeItems).where(eq(storeItems.schoolId, u.schoolId)).orderBy(asc(storeItems.name)),
     db.select({ locationId: locationManagers.locationId, userId: locationManagers.userId, name: users.name }).from(locationManagers).innerJoin(users, eq(users.id, locationManagers.userId)).where(eq(users.schoolId, u.schoolId)),
     db.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.active, true), eq(users.schoolId, u.schoolId))).orderBy(asc(users.name)),
-    db.select().from(badges), db.select().from(pointRules),
+    getBadges(), getPointRules(),
     db.select({ id: users.id, name: users.name, classroomId: users.classroomId }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId)).where(and(eq(roles.slug, "siswa"), eq(users.schoolId, u.schoolId))).orderBy(asc(users.name)),
   ]);
   const peopleOpts = people.map((p) => ({ value: p.id, label: p.name }));
@@ -104,21 +108,21 @@ export default async function Master() {
       <Tabs defaultValue={tabs[0].v}>
         <TabsList className="h-auto flex-wrap justify-start">{tabs.map((t) => <TabsTrigger key={t.v} value={t.v}><t.icon className="size-4" />{t.label}</TabsTrigger>)}</TabsList>
         {m && <>
-          <T v="kelas" rows={kelasRows} keys={["name", "homeroom"]} cols={[{ key: "name", header: "Kelas", sortable: true }, { key: "grade", header: "Tingkat", sortable: true }, { key: "homeroom", header: "Wali kelas", sortable: true }, { key: "count", header: "Siswa", sortable: true }]}
+          <T v="kelas" bulk={delBulk("kelas")} rows={kelasRows} keys={["name", "homeroom"]} cols={[{ key: "name", header: "Kelas", sortable: true }, { key: "grade", header: "Tingkat", sortable: true }, { key: "homeroom", header: "Wali kelas", sortable: true }, { key: "count", header: "Siswa", sortable: true }]}
             add={<AddBtn label="Kelas" title="Tambah kelas" fields={kelasF()} action={addMasterAction.bind(null, "kelas")} />} />
-          <T v="lokasi" rows={lokRows} keys={["name", "kind"]} cols={[{ key: "name", header: "Lokasi", sortable: true }, { key: "kind", header: "Jenis", sortable: true }]}
+          <T v="lokasi" bulk={delBulk("lokasi")} rows={lokRows} keys={["name", "kind"]} cols={[{ key: "name", header: "Lokasi", sortable: true }, { key: "kind", header: "Jenis", sortable: true }]}
             add={<AddBtn label="Lokasi" title="Tambah lokasi" fields={lokF()} action={addMasterAction.bind(null, "lokasi")} />} />
-          <T v="kategori" rows={katRows} keys={["name"]} cols={[{ key: "name", header: "Kategori kerusakan", sortable: true }, { key: "other", header: "“Lainnya”" }]}
+          <T v="kategori" bulk={delBulk("kategori")} rows={katRows} keys={["name"]} cols={[{ key: "name", header: "Kategori kerusakan", sortable: true }, { key: "other", header: "“Lainnya”" }]}
             add={<AddBtn label="Kategori" title="Tambah kategori" fields={katF()} action={addMasterAction.bind(null, "kategori")} />} />
         </>}
-        {inv && <T v="barang" rows={barangRows} keys={["name", "loc"]} cols={[{ key: "name", header: "Barang", sortable: true }, { key: "loc", header: "Lokasi", sortable: true }, { key: "stock", header: "Stok", sortable: true }, { key: "approval", header: "Persetujuan" }]}
+        {inv && <T v="barang" bulk={[restockBulk("barang"), ...delBulk("barang")]} rows={barangRows} keys={["name", "loc"]} cols={[{ key: "name", header: "Barang", sortable: true }, { key: "loc", header: "Lokasi", sortable: true }, { key: "stock", header: "Stok", sortable: true }, { key: "approval", header: "Persetujuan" }]}
           filters={[{ key: "mode", label: "jenis", options: [{ value: "Massal", label: "Massal" }, { value: "Per unit", label: "Per unit" }] }]}
           add={<AddBtn label="Barang" title="Tambah barang" fields={barangF()} action={addMasterAction.bind(null, "barang")} />} />}
-        {st && <T v="alat" rows={alatRows} keys={["name"]} cols={[{ key: "name", header: "Alat tulis", sortable: true }, { key: "price", header: "Harga (poin)", sortable: true }, { key: "stock", header: "Stok", sortable: true }, { key: "reserved", header: "Reservasi" }]}
+        {st && <T v="alat" bulk={[restockBulk("alat"), ...delBulk("alat")]} rows={alatRows} keys={["name"]} cols={[{ key: "name", header: "Alat tulis", sortable: true }, { key: "price", header: "Harga (poin)", sortable: true }, { key: "stock", header: "Stok", sortable: true }, { key: "reserved", header: "Reservasi" }]}
           add={<AddBtn label="Alat tulis" title="Tambah alat tulis" fields={alatF()} action={addMasterAction.bind(null, "alat")} />} />}
         {m && <>
           <T v="pj" rows={pjRows} keys={["name", "pj"]} cols={[{ key: "name", header: "Lokasi", sortable: true }, { key: "pj", header: "Penanggung jawab" }]} />
-          <T v="badge" rows={badgeRows} keys={["name", "description", "metric"]} cols={[{ key: "name", header: "Badge", sortable: true }, { key: "description", header: "Deskripsi" }, { key: "metric", header: "Diraih dari", sortable: true }, { key: "threshold", header: "Target", sortable: true }]}
+          <T v="badge" bulk={delBulk("badge")} rows={badgeRows} keys={["name", "description", "metric"]} cols={[{ key: "name", header: "Badge", sortable: true }, { key: "description", header: "Deskripsi" }, { key: "metric", header: "Diraih dari", sortable: true }, { key: "threshold", header: "Target", sortable: true }]}
             add={<AddBtn label="Badge" title="Tambah badge" fields={badgeF()} action={addBadgeAction} />} />
           <T v="poin" rows={ruleRows} keys={["label"]} cols={[{ key: "label", header: "Aturan", sortable: true }, { key: "balance", header: "Saldo", sortable: true }, { key: "xp", header: "XP", sortable: true }, { key: "max", header: "Batas" }]} />
         </>}

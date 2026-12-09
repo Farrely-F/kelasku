@@ -16,7 +16,7 @@ export type Field =
   | { type: "multi"; name: string; label: string; options: { value: string; label: string }[]; values?: string[]; placeholder?: string; hint?: string }
   | { type: "checks"; name: string; label: string; options: { value: string; label: string }[]; values?: string[]; hint?: string };
 
-type Result = { error?: string } | void;
+type Result = { error?: string; notice?: string } | void;
 
 /** Dialog form generik untuk tambah / ubah data. `action` = server action yang sudah di-bind (menerima FormData). */
 export function EntityDialog({ trigger, title, description, fields, action, submitLabel = "Simpan", success = "Tersimpan", variant = "outline", size = "xs" }: {
@@ -35,7 +35,8 @@ export function EntityDialog({ trigger, title, description, fields, action, subm
           <form className="space-y-4" action={(fd) => start(async () => {
             const r = await action(fd);
             if (r && r.error) { setError(r.error); return; }
-            toast.success(success); setOpen(false);
+            if (r && r.notice) toast.success(r.notice, { duration: 60000 }); else toast.success(success);
+            setOpen(false);
           })}>
             {fields.map((f) => (
               <div key={f.name} className="space-y-1.5">

@@ -16,15 +16,15 @@ export type SessionUser = typeof users.$inferSelect & {
 export const getUser = cache(async (): Promise<SessionUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
-  const [u] = await db.select().from(users).where(eq(users.id, session.user.id));
-  if (!u || !u.active) return null;
-  const rows = await db
+  // user & grants tidak saling bergantung (id dari sesi) → satu putaran ke DB, bukan dua.
+  const [[u], rows] = await Promise.all([db.select().from(users).where(eq(users.id, session.user.id)), db
     .select({ role: roles.slug, perm: permissions.slug, scoped: rolePermissions.scoped })
     .from(userRoles)
     .innerJoin(roles, eq(roles.id, userRoles.roleId))
     .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
     .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
-    .where(eq(userRoles.userId, u.id));
+    .where(eq(userRoles.userId, session.user.id))]);
+  if (!u || !u.active) return null;
   return {
     ...u,
     roles: [...new Set(rows.map((r) => r.role))],

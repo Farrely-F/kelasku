@@ -2,19 +2,20 @@ import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { itemTypes, itemUnits, locations, qrCodes } from "@/db/schema";
+import { itemTypes, itemUnits, qrCodes } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { qrSvg, qrUrl } from "@/lib/qr";
 import { createQrAction, rotateAllQrAction, rotateQrAction, toggleQrAction } from "@/actions/admin";
 import { ConfirmAction } from "@/components/confirm-action";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/form-fields";
+import { getLocations } from "@/lib/ref-data";
 
 export const metadata = { title: "QR & cetak" };
 
 export default async function QrAdmin() {
   const u = await requirePermission("master.manage");
-  const [codes, locs, types, units, h] = await Promise.all([db.select().from(qrCodes).where(eq(qrCodes.schoolId, u.schoolId)), db.select().from(locations).where(eq(locations.schoolId, u.schoolId)), db.select().from(itemTypes).where(eq(itemTypes.schoolId, u.schoolId)), db.select({ u: itemUnits }).from(itemUnits).innerJoin(itemTypes, eq(itemTypes.id, itemUnits.itemTypeId)).where(eq(itemTypes.schoolId, u.schoolId)).then((r) => r.map((x) => x.u)), headers()]);
+  const [codes, locs, types, units, h] = await Promise.all([db.select().from(qrCodes).where(eq(qrCodes.schoolId, u.schoolId)), getLocations(u.schoolId), db.select().from(itemTypes).where(eq(itemTypes.schoolId, u.schoolId)), db.select({ u: itemUnits }).from(itemUnits).innerJoin(itemTypes, eq(itemTypes.id, itemUnits.itemTypeId)).where(eq(itemTypes.schoolId, u.schoolId)).then((r) => r.map((x) => x.u)), headers()]);
   const host = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
   const name = (c: typeof codes[number]) => c.targetType === "location" ? `Ruang: ${locs.find((l) => l.id === c.targetId)?.name}` : c.targetType === "item_type" ? `Barang: ${types.find((t) => t.id === c.targetId)?.name}` : `Unit: ${units.find((u) => u.id === c.targetId)?.label}`;
   const svgs = await Promise.all(codes.map((c) => qrSvg(qrUrl(host, c.code))));
