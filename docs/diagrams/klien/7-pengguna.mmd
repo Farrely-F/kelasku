@@ -1,0 +1,10 @@
+flowchart TB
+    K(["Kelasku"])
+    S["<b>Siswa</b><br/>lapor kerusakan,<br/>pinjam barang,<br/>kumpulkan dan tukar poin"] --- K
+    G["<b>Guru</b><br/>beri poin tugas<br/>dan keaktifan,<br/>setujui pinjam alat lab"] --- K
+    P["<b>Sarpras dan Koperasi</b><br/>tangani laporan,<br/>urus barang pinjaman,<br/>serahkan alat tulis"] --- K
+    A["<b>Admin Sekolah</b><br/>siapkan akun,<br/>ruangan, stiker QR,<br/>kalender sekolah"] --- K
+    classDef inti fill:#2F6FEB,stroke:#2F6FEB,color:#FFFFFF
+    classDef user fill:#F4F6FA,stroke:#9AA6B8,color:#1C2433
+    class K inti
+    class S,G,P,A user

@@ -1,0 +1,16 @@
+flowchart LR
+    A["Siswa memindai<br/>stiker QR dengan HP"] --> B{"Stiker QR<br/>ada di mana?"}
+    B -- "Dinding kelas / ruangan" --> C["Lapor kerusakan<br/>di ruangan itu"]
+    B -- "Barang / lemari alat" --> D["Pinjam atau<br/>kembalikan barang"]
+    C --> E["Dapat poin"]
+    D --> E
+    F["Tugas tepat waktu<br/>(dicentang guru)"] --> E
+    E --> G["Tukar poin dengan<br/>alat tulis di koperasi"]
+    classDef siswa fill:#E8F1FF,stroke:#2F6FEB,color:#0B2A5B
+    classDef aksi fill:#FFF4E5,stroke:#E8890C,color:#5A3300
+    classDef hasil fill:#E7F7EC,stroke:#1F9D55,color:#0E4024
+    class A,F siswa
+    class C,D aksi
+    class E,G hasil
+    classDef tanya fill:#F4F6FA,stroke:#9AA6B8,color:#1C2433
+    class B tanya

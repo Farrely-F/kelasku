@@ -1,0 +1,21 @@
+flowchart TD
+    A["Siswa memindai QR barang"] --> B{"Jenis barang?"}
+    B -- "Barang biasa<br/>(bola, kabel)" --> C["Tercatat dipinjam"]
+    B -- "Barang berharga<br/>(proyektor, alat lab)" --> D["Menunggu persetujuan<br/>guru / Sarpras"]
+    D -- "Disetujui" --> C
+    D -- "Ditolak" --> Z["Tidak jadi dipinjam"]
+    C --> R["Pengingat 1 jam<br/>sebelum batas waktu"]
+    R --> K["Barang dikembalikan<br/>dan diperiksa petugas"]
+    K -- "Tepat waktu, kondisi baik" --> P["+3 poin"]
+    K -- "Terlambat" --> T["-2 poin per hari<br/>(maksimal -10)"]
+    K -- "Rusak / hilang" --> H["Barang ditandai<br/>tidak bisa dipinjam,<br/>ditindaklanjuti sekolah"]
+    classDef awal fill:#E8F1FF,stroke:#2F6FEB,color:#0B2A5B
+    classDef proses fill:#FFF4E5,stroke:#E8890C,color:#5A3300
+    classDef ok fill:#E7F7EC,stroke:#1F9D55,color:#0E4024
+    classDef buruk fill:#FDECEC,stroke:#D64545,color:#5C1414
+    class A awal
+    class C,D,R,K proses
+    class P ok
+    class T,H,Z buruk
+    classDef tanya fill:#F4F6FA,stroke:#9AA6B8,color:#1C2433
+    class B tanya

@@ -1,0 +1,15 @@
+flowchart LR
+    D["<b>Cara mendapat poin</b><br/>Tugas tepat waktu: +10<br/>Laporan benar: +5<br/>Pelapor pertama: +10<br/>Kembali tepat waktu: +3<br/>Keaktifan di kelas: dari guru"]
+    D --> S["Saldo Poin<br/>bisa dibelanjakan"]
+    D --> P["Poin Prestasi<br/>tidak pernah berkurang"]
+    S --> R["Tukar di katalog<br/>alat tulis"]
+    R --> C["Dapat kode<br/>pengambilan"]
+    C --> M["Ambil di koperasi<br/>saat istirahat"]
+    C -. "tidak diambil dalam<br/>3 hari sekolah: poin kembali" .-> S
+    P --> B["Lencana dan<br/>peringkat kelas"]
+    classDef dapat fill:#E8F1FF,stroke:#2F6FEB,color:#0B2A5B,text-align:left
+    classDef saldo fill:#FFF4E5,stroke:#E8890C,color:#5A3300
+    classDef prestasi fill:#E7F7EC,stroke:#1F9D55,color:#0E4024
+    class D dapat
+    class S,R,C,M saldo
+    class P,B prestasi

@@ -1,0 +1,17 @@
+flowchart LR
+    A["1. Siswa memotret<br/>dan mengirim laporan"] --> B["2. Sarpras<br/>memeriksa laporan"]
+    B -- "Laporan benar" --> C["3. Diproses Sarpras<br/>(siswa dapat poin)"]
+    B -- "Sudah pernah dilaporkan" --> D["Digabung dengan<br/>laporan sebelumnya"]
+    B -- "Tidak benar / iseng" --> X["Ditolak<br/>beserta alasan"]
+    C --> E["4. Selesai<br/>+ catatan perbaikan"]
+    C -. "pemberitahuan" .-> S(["HP siswa"])
+    E -. "pemberitahuan" .-> S
+    classDef ok fill:#E7F7EC,stroke:#1F9D55,color:#0E4024
+    classDef proses fill:#FFF4E5,stroke:#E8890C,color:#5A3300
+    classDef tolak fill:#FDECEC,stroke:#D64545,color:#5C1414
+    classDef awal fill:#E8F1FF,stroke:#2F6FEB,color:#0B2A5B
+    class A,S awal
+    class B,C proses
+    class E ok
+    class D,X tolak
+    classDef tanya fill:#F4F6FA,stroke:#9AA6B8,color:#1C2433
