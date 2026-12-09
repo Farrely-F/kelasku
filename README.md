@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kelasku
 
-## Getting Started
+PWA ekosistem sekolah berbahasa Indonesia: siswa melaporkan kerusakan fasilitas, meminjam barang sekolah, mengumpulkan poin & badge, lalu menukarnya dengan alat tulis. Tampilannya bergaya buku tulis yang playful namun tetap bersih.
 
-First, run the development server:
+| Login | Beranda admin |
+|---|---|
+| ![Login](docs/screenshots/01-login.png) | ![Beranda admin](docs/screenshots/02-beranda-admin.png) |
+
+## Fitur
+
+- **Laporan fasilitas** — foto + lokasi (via QR), validasi petugas sarpras, poin otomatis.
+- **Peminjaman barang** — ajukan, setujui, kembalikan; denda keterlambatan otomatis (cron), pengingat, riwayat per siswa dan per sekolah. Aman dari race condition (update bersyarat + retry SQLITE_BUSY).
+- **Gamifikasi** — saldo poin, XP semester, streak, badge, misi/penugasan guru, peringkat, tukar poin dengan alat tulis (klaim berkode).
+- **RBAC fleksibel** — peran & izin dapat diatur (dengan scope), audit log, scoping per sekolah.
+- **Admin** — master data (kelas, lokasi, kategori, barang, alat tulis, penanggung jawab, badge, aturan poin), impor pengguna CSV + kartu login, kalender libur, QR (cetak & rotasi).
+- **UX** — tabel dengan cari/filter/urut/paginasi, select yang bisa dicari, command palette (`Ctrl/⌘ + K`), tour guide per peran (bisa dilewati & diulang), PWA (offline page, push).
+- **SEO** — metadata, OG image, favicon, `robots`, `sitemap`, manifest.
+
+## Tangkapan layar
+
+### Admin (desktop)
+
+| Menu admin | Master data |
+|---|---|
+| ![Menu admin](docs/screenshots/03-admin-menu.png) | ![Master data](docs/screenshots/04-master-data.png) |
+
+| Pengguna | Persetujuan pinjam |
+|---|---|
+| ![Pengguna](docs/screenshots/05-pengguna.png) | ![Persetujuan pinjam](docs/screenshots/06-persetujuan-pinjam.png) |
+
+| Stok | Peringkat |
+|---|---|
+| ![Stok](docs/screenshots/07-stok.png) | ![Peringkat](docs/screenshots/08-peringkat.png) |
+
+![Command palette](docs/screenshots/09-palette.png)
+
+### Siswa (mobile)
+
+| Beranda | Misi | Riwayat pinjam | Lapor |
+|---|---|---|---|
+| <img src="docs/screenshots/m1-beranda-siswa.png" width="200"> | <img src="docs/screenshots/m2-misi.png" width="200"> | <img src="docs/screenshots/m3-riwayat.png" width="200"> | <img src="docs/screenshots/m4-lapor.png" width="200"> |
+
+## Teknologi
+
+Next.js 16 (App Router) · React · Tailwind + shadcn (base-vega) · Drizzle ORM + libSQL/SQLite (Turso di produksi) · Better Auth · S3-compatible storage · Web Push · Vitest.
+
+## Menjalankan
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # isi BETTER_AUTH_SECRET, dsb.
+npm run db:push              # buat skema (SQLite lokal: local.db)
+npm run db:seed              # data demo
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Akun demo (password `kelasku123`): `admin`, `sari.sarpras`, `budi.guru`, `dewi.lestari`, `raka.pratama`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Variabel lingkungan
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Lihat [`.env.example`](.env.example): database (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`), auth (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`), `CRON_SECRET`, storage S3, kunci VAPID, dan `NEXT_PUBLIC_SITE_URL`.
 
-## Learn More
+### Skrip
 
-To learn more about Next.js, take a look at the following resources:
+| Perintah | Fungsi |
+|---|---|
+| `npm run dev` / `build` / `start` | Jalankan, bangun, sajikan |
+| `npm run typecheck` / `lint` / `test` | Pemeriksaan kualitas |
+| `npm run db:push` / `db:seed` | Skema & data demo |
+| `npm run db:sync-rbac` | Tambah izin baru ke DB yang sudah ada |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+> Hati-hati: `drizzle-kit push` dapat membuat ulang tabel saat kolom berubah. Backup `local.db` dulu.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Cron
 
-## Deploy on Vercel
+Jadwalkan `GET /api/cron` tiap ±15 menit dengan header `x-cron-secret: $CRON_SECRET` (pengingat & denda keterlambatan).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Dokumentasi
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [`docs/PRD.md`](docs/PRD.md) — kebutuhan produk
+- [`docs/PROGRESS.md`](docs/PROGRESS.md) — log pengerjaan & keputusan
